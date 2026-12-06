@@ -1,11 +1,3 @@
-"""
-app.py
-
-Main Flask web server for RepoKit.
-Fetches repositories into memory (no local git clone on your PC),
-serves the light-themed HTML/CSS/JS frontend, and exposes JSON APIs.
-"""
-
 import os
 
 from dotenv import load_dotenv
