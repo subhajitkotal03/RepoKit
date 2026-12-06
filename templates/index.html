@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RepoKit - Git Repository Analyzer &amp; Q&amp;A</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <div>
+        <h1 class="title">RepoKit</h1>
+        <p class="subtitle">Paste any public Git repository link to analyze the codebase and ask questions.</p>
+      </div>
+    </header>
+
+    <section class="card">
+      <label for="repo-url" class="label">Git Repository URL</label>
+      <form id="analyze-form" class="input-row">
+        <input
+          id="repo-url"
+          type="url"
+          placeholder="https://github.com/owner/repository"
+          required
+          autocomplete="off"
+        />
+        <button id="analyze-btn" type="submit" class="btn-primary">Analyze</button>
+      </form>
+      <p id="analyze-status" class="status-text" role="status"></p>
+    </section>
+
+    <section id="summary-section" class="card hidden">
+      <div class="summary-header">
+        <div>
+          <h2 id="repo-name" class="section-title">Repository</h2>
+          <a id="repo-link" class="muted link" href="#" target="_blank" rel="noopener noreferrer"></a>
+        </div>
+        <div class="stats">
+          <div class="stat-box">
+            <span id="stat-files" class="stat-value">0</span>
+            <span class="stat-label">Files</span>
+          </div>
+          <div class="stat-box">
+            <span id="stat-lines" class="stat-value">0</span>
+            <span class="stat-label">Lines</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="languages-row" class="pill-group"></div>
+      <div id="meta-info" class="meta-info"></div>
+
+      <details class="details-box">
+        <summary>View Directory Structure</summary>
+        <pre id="repo-tree" class="code-box"></pre>
+      </details>
+
+      <details id="readme-details" class="details-box hidden">
+        <summary>View README Preview</summary>
+        <pre id="readme-preview" class="code-box"></pre>
+      </details>
+    </section>
+
+    <section id="qa-section" class="card hidden">
+      <h2 class="section-title">Ask Questions</h2>
+      <div class="suggestions">
+        <button type="button" class="chip suggest-chip">What does this project do?</button>
+        <button type="button" class="chip suggest-chip">What is the tech stack?</button>
+        <button type="button" class="chip suggest-chip">Show folder structure</button>
+        <button type="button" class="chip suggest-chip">How do I run it?</button>
+      </div>
+
+      <form id="ask-form" class="input-row">
+        <input
+          id="question-input"
+          type="text"
+          placeholder="Ask anything about files, functions, setup, or logic..."
+          required
+          autocomplete="off"
+        />
+        <button id="ask-btn" type="submit" class="btn-primary">Ask</button>
+      </form>
+      <p id="ask-status" class="status-text" role="status"></p>
+
+      <div id="qa-list" class="qa-list"></div>
+    </section>
+  </main>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

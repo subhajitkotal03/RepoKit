@@ -1,0 +1,294 @@
+================================================================================
+REPOKIT - FULL PROJECT EXPLANATION IN SIMPLE ENGLISH
+================================================================================
+
+Welcome! This file explains the entire RepoKit project deeply, step by step,
+in plain and simple English. Even if you are new to Python or web apps, you
+will understand how every file and function works together.
+
+
+--------------------------------------------------------------------------------
+1. WHAT IS REPOKIT? (THE BIG PICTURE)
+--------------------------------------------------------------------------------
+Imagine someone sends you a GitHub link to a project you have never seen before.
+Instead of cloning gigabytes onto your hard drive or clicking through 30 folders
+just to understand what the project does, you can paste that Git link into
+RepoKit.
+
+RepoKit does three main jobs for you:
+  1. Fetches the repository directly into your computer's temporary memory
+     (RAM) using free public URLs—WITHOUT running "git clone" and WITHOUT
+     storing any repository files on your PC's hard drive!
+  2. Reads and organizes all the text/code files directly from memory (skipping
+     junk like images, videos, 3D models, cache folders, or huge binary files).
+  3. Lets you ask questions in normal English (like "What does this project do?"
+     or "How does login work?") and shows you the answer along with the exact
+     file names and line numbers where the answer came from.
+
+Best of all, RepoKit works in TWO modes:
+  - Offline Mode (Default & 100% Free): Works right away with ZERO API keys and
+    ZERO cost. It uses smart keyword search and file-structure analysis on your
+    own computer.
+  - AI Mode with Auto-Failover (Optional): If you add your own free-tier keys
+    for Groq, OpenRouter, Gemini, and/or NVIDIA inside a ".env" file, RepoKit
+    tries them in order (Groq -> OpenRouter -> Gemini -> NVIDIA). If one
+    provider is busy or hits a rate limit, RepoKit automatically shifts to the
+    next provider! If all of them are busy, it safely drops back to Offline
+    Mode.
+
+
+--------------------------------------------------------------------------------
+2. PROJECT FILES & WHAT EACH ONE DOES
+--------------------------------------------------------------------------------
+Here is every file in the RepoKit folder and its exact job:
+
+1) .venv/
+   Your private Python virtual environment folder. All libraries needed by
+   RepoKit (Flask, python-dotenv, requests) live safely inside here so they do
+   not mix with or break other Python projects on your computer.
+
+2) requirements.txt
+   A tiny shopping list of Python packages that RepoKit needs:
+     - flask          : Runs the local web server and serves HTML/CSS/JS pages.
+     - python-dotenv  : Reads optional API keys from a ".env" file.
+     - requests       : Downloads repo archives/files into RAM and calls AI APIs.
+
+3) .gitignore
+   Tells Git which files/folders should NEVER be uploaded to GitHub:
+     - .venv/         (too large, anyone can recreate it from requirements.txt)
+     - .env           (keeps your private API keys out of Git!)
+     - repos/         (safety rule in case any old runtime folder exists)
+     - __pycache__/   (automatic Python temporary bytecode files)
+
+4) .env
+   Your private configuration file (kept out of Git by .gitignore) holding
+   your optional API keys and settings:
+     - AI_PROVIDER_ORDER   (default: groq,openrouter,gemini,nvidia)
+     - GROQ_API_KEY        / GROQ_MODEL (default: openai/gpt-oss-20b)
+     - OPENROUTER_API_KEY  / OPENROUTER_MODEL (default: nvidia/nemotron-3-ultra-550b-a55b:free)
+     - GEMINI_API_KEY      / GEMINI_MODEL (default: gemini-3.5-flash-lite)
+     - NVIDIA_API_KEY      / NVIDIA_MODEL (default: nvidia/nemotron-3-ultra-550b-a55b)
+     - PORT                (default: 5000)
+
+5) repo_analyzer.py
+   The "In-Memory Reader & Organizer". It checks that the Git URL is safe,
+   fetches the repository into RAM (either as a ZIP up to 150 MB or via
+   GitHub's Tree API for huge repos), detects programming languages, reads
+   README/dependencies, finds function & class names, and slices every file
+   into small searchable chunks—all without touching your disk.
+
+6) qa_engine.py
+   The "Brain / Search Engine". It takes your question, searches all the code
+   chunks to find the most relevant pieces, and generates an answer using
+   Groq -> OpenRouter -> Gemini failover, or Offline Mode if needed.
+
+7) app.py
+   The "Traffic Controller" (Flask web server). It connects the web page in
+   your browser to repo_analyzer.py and qa_engine.py.
+
+8) templates/index.html
+   The skeleton of the web page (the URL input box, summary card, suggested
+   question buttons, and Q&A box).
+
+9) static/style.css
+   The visual styling of the web page. It uses soft light colors (light gray
+   background, white cards, crisp dark text, and clean blue buttons) so it is
+   easy on the eyes.
+
+10) static/app.js
+    The browser logic written in plain JavaScript. When you click "Analyze" or
+    "Ask", it sends data to Flask using fetch(), waits for the JSON answer, and
+    updates the page without reloading.
+
+11) tests/test_app.py
+    Automated tests that verify URL validation, in-memory ZIP indexing, large
+    GitHub API fallback, multi-provider AI failover, offline Q&A, and Flask
+    API endpoints all work properly.
+
+
+--------------------------------------------------------------------------------
+3. HOW THE ENTIRE FLOW WORKS STEP BY STEP
+--------------------------------------------------------------------------------
+Let us trace what happens from the moment you open the website:
+
+STEP A: Starting the server
+  You run: .\.venv\Scripts\python.exe app.py
+  Flask starts a local web server at http://127.0.0.1:5000.
+  When you visit that address in your browser, Flask runs index() and sends
+  templates/index.html along with static/style.css and static/app.js.
+
+STEP B: Analyzing a Git repository (WITHOUT storing it on your PC)
+  1. You paste a public repository link (for example
+     https://github.com/owner/repository) and click "Analyze".
+  2. app.js shows "Fetching and scanning repository..." and sends a POST request
+     to /api/analyze with {"repo_url": "..."}.
+  3. app.py calls validate_repo_url() to make sure it is a real http:// or
+     https:// URL and not something dangerous.
+  4. app.py calls fetch_and_analyze_repository(). Under the hood:
+       - First, fetch_repository_zip() tries to download the free public ZIP
+         archive (up to 150 MB) straight into an in-memory buffer (io.BytesIO),
+         then analyze_zip_bytes() reads the files inside RAM.
+       - If a GitHub ZIP is larger than 150 MB, ArchiveTooLargeError triggers
+         analyze_github_via_api(), which reads the file list from GitHub's free
+         Trees API and downloads only readable text/code files (up to 120 key
+         files) from raw.githubusercontent.com into RAM.
+     Nothing is cloned or saved to your hard drive!
+  5. Both paths share _index_text_files(), which builds a dictionary containing:
+       - total_files, total_lines, skipped_files
+       - languages (how many Python, JS, HTML, CSS, etc. files exist)
+       - tree (a text diagram of folders and files)
+       - readme (preview of README)
+       - dependencies (packages found in requirements.txt, package.json, etc.)
+       - entry_points (starter files like app.py, main.py, index.js)
+       - symbols (functions and classes found in the code)
+       - chunks (small 40-line pieces of every readable file)
+  6. app.py keeps this indexed dictionary in RAM inside REPOS[repo_id] while
+     the server is running (when you close the server, it disappears cleanly),
+     and sends the summary back to the browser.
+  7. app.js reveals the Repository Summary section, shows "Ready! Indexed N
+     files.", and reveals the Ask Questions box.
+
+STEP C: Asking a question
+  1. You type a question (or click a suggested question button) and click "Ask".
+  2. app.js sends a POST request to /api/ask with {"repo_id": ..., "question": ...}.
+  3. app.py finds that repository in REPOS[repo_id] and calls answer_question().
+  4. qa_engine.py searches all code chunks using find_relevant_chunks() and
+     picks the top 5 most relevant sections.
+  5. If API keys are configured in .env, it tries Groq -> OpenRouter -> Gemini
+     in order, shifting automatically if one is busy. If none succeed (or no
+     keys are set), it runs answer_offline().
+  6. Flask sends back {"answer": ..., "sources": [...], "mode": ...}.
+  7. app.js safely formats the answer (converting **bold** and ```code``` blocks
+     while escaping dangerous HTML tags) and displays the clean answer with
+     source file tags like "app.py:25-64" underneath (without cluttering the
+     answer with model or provider names).
+
+
+--------------------------------------------------------------------------------
+4. DEEP DIVE: INSIDE repo_analyzer.py
+--------------------------------------------------------------------------------
+Let us look closely at the key parts of repo_analyzer.py:
+
+* build_archive_urls(repo_url):
+  Different Git websites expose free public ZIP downloads at slightly different
+  URLs. This function converts a normal repo link into the right ZIP link:
+    - GitHub    -> https://github.com/owner/repo/archive/HEAD.zip (or https://api.github.com/repos/owner/repo/zipball)
+    - GitLab    -> https://gitlab.com/api/v4/projects/<encoded>/repository/archive.zip
+    - Bitbucket -> https://bitbucket.org/owner/repo/get/HEAD.zip
+    - Codeberg  -> https://codeberg.org/owner/repo/archive/main.zip
+
+* fetch_repository_zip(repo_url) and analyze_github_via_api(repo_url):
+  fetch_repository_zip() streams the ZIP into RAM and checks a 150 MB safety
+  limit (MAX_ARCHIVE_BYTES) via Content-Length and downloaded byte count.
+  If a GitHub repository ZIP is larger than 150 MB (for example because it
+  contains large videos, datasets, or 3D models), analyze_github_via_api()
+  queries GitHub's recursive Trees API, skips binary files/ignored folders,
+  ranks important files first via _priority_score() (README, manifests, entry
+  points, shallow source files), and fetches up to 120 text files in parallel
+  using ThreadPoolExecutor.
+
+* _strip_archive_root(), _should_skip_path(), and IGNORED_DIRS / IGNORED_EXTENSIONS:
+  GitHub/GitLab put all files inside one wrapper folder inside the ZIP (for
+  example "repo-main/README.md"). _strip_archive_root() strips "repo-main/"
+  so paths look clean ("README.md").
+  We also skip folders like ".git", "node_modules", ".venv", "__pycache__",
+  binary extensions (.png, .mp4, .glb, .exe, .zip), files larger than 200 KB,
+  and files containing null bytes (b"\x00").
+
+* split_into_chunks(file_path, content, start_id):
+  Slices each text file into 40-line chunks with an 8-line overlap so search
+  results point to exact line ranges and AI prompts stay small and focused.
+
+* extract_symbols(file_path, content) and parse_dependencies():
+  Finds function/class names and reads requirements.txt, package.json, or
+  pyproject.toml so RepoKit knows what frameworks or libraries the repo uses.
+
+
+--------------------------------------------------------------------------------
+5. DEEP DIVE: INSIDE qa_engine.py
+--------------------------------------------------------------------------------
+How does RepoKit find the right code chunks without an AI model?
+
+* Step 1: tokenize(text)
+  Breaks both your question and every code chunk into lowercase words (tokens)
+  and removes common filler words (STOP_WORDS like "the", "is", "how", "does").
+
+* Step 2: TF-IDF Scoring inside find_relevant_chunks()
+  TF-IDF stands for "Term Frequency - Inverse Document Frequency":
+    - Term Frequency (TF): More matches in a chunk = higher score.
+    - Inverse Document Frequency (IDF): Rare words (like "calculate_tax") score
+      much higher than common words (like "data").
+    - File Path Bonus: If the word you asked about appears inside the file name,
+      it gets +2.5 bonus points.
+
+* Step 3: Answering (Offline vs Optional AI)
+  - answer_offline():
+    Recognizes broad questions (purpose/overview, tech stack, folder tree,
+    how to run) and answers from repo metadata; for specific code questions, it
+    shows matching function/class definitions and top code snippets.
+  - Optional AI Mode & Automatic Failover (Groq -> OpenRouter -> Gemini):
+    In answer_question(), RepoKit checks get_configured_providers() to see which
+    keys exist in .env (in the order set by AI_PROVIDER_ORDER, defaulting to
+    groq, openrouter, gemini, nvidia). It loops through them one by one:
+      1. Try Groq (answer_with_groq using _call_openai_compatible, default
+         model openai/gpt-oss-20b)
+      2. If Groq is busy, rate-limited, or errors -> catch and shift to
+         OpenRouter (answer_with_openrouter, default model NVIDIA Nemotron 3
+         Ultra 550B free: nvidia/nemotron-3-ultra-550b-a55b:free, with automatic
+         openrouter/free backup)
+      3. If OpenRouter is busy or errors -> catch and shift to Gemini
+         (answer_with_gemini, default model gemini-3.5-flash-lite)
+      4. If NVIDIA_API_KEY is configured -> try direct NVIDIA NIM API
+         (answer_with_nvidia)
+      5. If all configured APIs fail (or no keys are set) -> use answer_offline()!
+    The JSON response includes "mode" and a "note" if failover happened, while
+    the web UI displays just the clean answer and source file tags.
+
+
+--------------------------------------------------------------------------------
+6. DEEP DIVE: FRONTEND (HTML, CSS, JS)
+--------------------------------------------------------------------------------
+* templates/index.html:
+  Minimal semantic HTML5 single-page layout:
+    - Header with RepoKit title and short subtitle.
+    - Repository URL form (with generic placeholder https://github.com/owner/repository).
+    - Summary card (hidden until analyzed) showing files, lines, languages,
+      entry files, packages, collapsible directory tree, and README preview.
+    - Q&A card (hidden until analyzed) with 4 quick-question chips, input box,
+      and answer history.
+
+* static/style.css:
+  Uses CSS variables (:root) for a minimal, soft light-color palette (#f8fafc
+  background, #ffffff cards, #e2e8f0 borders, #0f172a text, #2563eb accent).
+
+* static/app.js:
+  Plain browser JavaScript using fetch() and async/await. Uses escapeHtml()
+  before rendering **bold** and ```code``` blocks so untrusted repository text
+  cannot inject HTML or scripts (XSS protection), and displays source file/line
+  tags cleanly beneath each answer.
+
+
+--------------------------------------------------------------------------------
+7. HOW TO RUN, TEST, AND TROUBLESHOOT
+--------------------------------------------------------------------------------
+To start the app anytime:
+  .\.venv\Scripts\python.exe app.py
+Then open http://127.0.0.1:5000 in your web browser.
+
+To run the automated tests:
+  .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+
+Common troubleshooting tips:
+  1. "Repository not found or it is private (404)":
+     - Private repositories require authentication; use a public repository URL.
+  2. "Repository archive exceeds the 150 MB in-memory limit":
+     - For GitHub repos, RepoKit automatically switches to fetching only text
+       files via GitHub's Tree API. Non-GitHub .zip archives over 150 MB are
+       skipped to keep RAM usage safe.
+  3. PowerShell says "Activate.ps1 cannot be loaded":
+     - Run Python directly from .venv: .\.venv\Scripts\python.exe app.py
+  4. Port 5000 is already in use:
+     - Set PORT=5050 in .env and restart.
+
+That is the entire RepoKit project—simple, modular, memory-only, and free!
+================================================================================
