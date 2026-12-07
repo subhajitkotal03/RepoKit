@@ -1,14 +1,3 @@
-"""
-repo_analyzer.py
-
-Fetches a public Git repository directly into memory (RAM) without running
-`git clone` or storing any repository files on your PC:
-1. Tries downloading the public ZIP archive in RAM (up to 150 MB).
-2. If a GitHub repository ZIP exceeds 150 MB, automatically switches to
-   GitHub's free Tree API + raw file download so binary/media files are skipped
-   and only readable source code files are fetched into memory.
-"""
-
 import io
 import json
 import os
