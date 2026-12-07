@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import app as repokit_app
 from qa_engine import (
+    _detect_question_stage,
     answer_question,
     answer_with_openrouter,
     find_relevant_chunks,
@@ -191,6 +192,22 @@ class RepoKitTests(unittest.TestCase):
             ["nvidia/nemotron-3-ultra-550b-a55b:free", "openrouter/free"],
         )
 
+    def test_staged_questions_in_chat(self):
+        self.assertEqual(_detect_question_stage("give me questions"), "all")
+        self.assertEqual(_detect_question_stage("give me basic questions"), "basic")
+        self.assertEqual(_detect_question_stage("advanced questions"), "advanced")
+        self.assertEqual(_detect_question_stage("hard questions"), "hard")
+        self.assertIsNone(_detect_question_stage("How does calculate_tax work?"))
+
+        analysis = analyze_zip_bytes(self.sample_zip, repo_name="DemoApp")
+        with patch.dict(os.environ, OFFLINE_ENV):
+            res = answer_question("give me questions", analysis)
+            self.assertEqual(res["mode"], "offline")
+            self.assertIn("**Basic Questions**", res["answer"])
+            self.assertIn("**Advanced Questions**", res["answer"])
+            self.assertIn("**Hard Questions**", res["answer"])
+            self.assertIn("calculate_tax", res["answer"])
+
     def test_large_archive_triggers_github_api_fallback(self):
         expected_analysis = analyze_zip_bytes(
             self.sample_zip,
@@ -212,10 +229,24 @@ class RepoKitTests(unittest.TestCase):
         with patch.dict(os.environ, OFFLINE_ENV):
             health = self.client.get("/api/health")
             self.assertEqual(health.status_code, 200)
+            self.assertEqual(health.headers.get("Access-Control-Allow-Origin"), "*")
             health_json = health.get_json()
             self.assertEqual(health_json["status"], "ok")
             self.assertEqual(health_json["storage_mode"], "memory-only")
             self.assertEqual(health_json["providers"], [])
+
+            preflight = self.client.options("/api/analyze")
+            self.assertEqual(preflight.status_code, 204)
+            self.assertEqual(preflight.headers.get("Access-Control-Allow-Origin"), "*")
+
+        with self.client.get("/manifest.json") as manifest:
+            self.assertEqual(manifest.status_code, 200)
+            self.assertEqual(manifest.get_json()["short_name"], "RepoKit")
+
+        with self.client.get("/sw.js") as sw:
+            self.assertEqual(sw.status_code, 200)
+            self.assertIn(b"CACHE_NAME", sw.data)
+            self.assertIn(b"fetch", sw.data)
 
         sample_analysis = analyze_zip_bytes(
             self.sample_zip, repo_name="DemoApp", repo_url="https://github.com/demo/DemoApp"
@@ -232,6 +263,15 @@ class RepoKitTests(unittest.TestCase):
         self.assertEqual(body["total_files"], 3)
 
         with patch.dict(os.environ, OFFLINE_ENV):
+            file_res = self.client.get("/api/file?repo_id=mem12345&path=app.py")
+            self.assertEqual(file_res.status_code, 200)
+            file_body = file_res.get_json()
+            self.assertEqual(file_body["file_path"], "app.py")
+            self.assertTrue(any("calculate_tax" in line for line in file_body["lines"]))
+
+            missing_file = self.client.get("/api/file?repo_id=mem12345&path=missing.py")
+            self.assertEqual(missing_file.status_code, 404)
+
             ask_res = self.client.post(
                 "/api/ask",
                 json={"repo_id": "mem12345", "question": "Where is calculate_tax defined?"},

@@ -84,7 +84,12 @@ Here is every file in the RepoKit folder and its exact job:
 
 7) app.py
    The "Traffic Controller" (Flask web server). It connects the web page in
-   your browser to repo_analyzer.py and qa_engine.py.
+   your browser to repo_analyzer.py and qa_engine.py, adds CORS headers on
+   /api/* routes, and reads HOST/PORT/FLASK_DEBUG environment variables.
+
+8) Procfile & render.yaml
+   Cloud deployment configuration files for Render so Gunicorn can serve app.py
+   with a /api/health check without storing your .env keys in Git.
 
 8) templates/index.html
    The skeleton of the web page (the URL input box, summary card, suggested
@@ -242,7 +247,12 @@ How does RepoKit find the right code chunks without an AI model?
          (answer_with_nvidia)
       5. If all configured APIs fail (or no keys are set) -> use answer_offline()!
     The JSON response includes "mode" and a "note" if failover happened, while
-    the web UI displays just the clean answer and source file tags.
+    the web UI displays just the clean answer and clickable source file tags.
+  - Staged Questions ("give me questions"):
+    _detect_question_stage() spots when you type "give me questions" (or
+    "basic questions", "advanced questions", "hard questions") and generates
+    tailored Basic, Advanced, and Hard questions from the repo using AI mode
+    or _offline_staged_questions() if offline.
 
 
 --------------------------------------------------------------------------------
@@ -255,7 +265,7 @@ How does RepoKit find the right code chunks without an AI model?
     - Summary card (hidden until analyzed) showing files, lines, languages,
       entry files, packages, collapsible directory tree, and README preview.
     - Q&A card (hidden until analyzed) with 4 quick-question chips, input box,
-      and answer history.
+      an inline source code viewer (#file-viewer), and answer history.
 
 * static/style.css:
   Uses CSS variables (:root) for a minimal, soft light-color palette (#f8fafc
@@ -263,9 +273,15 @@ How does RepoKit find the right code chunks without an AI model?
 
 * static/app.js:
   Plain browser JavaScript using fetch() and async/await. Uses escapeHtml()
-  before rendering **bold** and ```code``` blocks so untrusted repository text
-  cannot inject HTML or scripts (XSS protection), and displays source file/line
-  tags cleanly beneath each answer.
+  before rendering **bold**, headings, bullet/numbered lists, and ```code```
+  blocks (XSS protection). Each answer has a Copy button, and clicking any
+  source tag calls GET /api/file to display the file with cited lines highlighted.
+  It also registers /sw.js for PWA installability.
+
+* static/manifest.json, static/sw.js, static/icon-192.png, static/icon-512.png:
+  Make RepoKit a Progressive Web App (PWA). Once hosted on Render, you can
+  install it directly from Android Chrome or package your live Render URL into
+  an Android .apk using PWABuilder—keeping all .env keys safe on Render.
 
 
 --------------------------------------------------------------------------------

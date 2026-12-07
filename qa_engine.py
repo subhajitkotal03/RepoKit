@@ -351,15 +351,92 @@ PROVIDER_CALLERS = {
 }
 
 
+def _detect_question_stage(question: str) -> str | None:
+    """Return 'basic', 'advanced', 'hard', or 'all' when user asks for repo questions."""
+    q = (question or "").strip().lower()
+    if "question" not in q:
+        return None
+    if not (
+        re.search(r"\b(give|generate|suggest|create|make|list|show|ask)\b", q)
+        or re.match(r"^(basic|advance|advanced|hard|practice|interview)\s+questions?\b", q)
+    ):
+        return None
+    has_basic = "basic" in q or "easy" in q or "beginner" in q
+    has_adv = "advance" in q or "intermediate" in q
+    has_hard = "hard" in q or "expert" in q
+    if has_basic and not (has_adv or has_hard):
+        return "basic"
+    if has_adv and not (has_basic or has_hard):
+        return "advanced"
+    if has_hard and not (has_basic or has_adv):
+        return "hard"
+    return "all"
+
+
+def _offline_staged_questions(repo_data: dict, stage: str) -> str:
+    """Build concise repo-specific Basic, Advanced, and Hard questions offline."""
+    name = repo_data.get("repo_name", "this repository")
+    files = repo_data.get("files", [])
+    entries = repo_data.get("entry_points", [])
+    deps = repo_data.get("dependencies", [])
+    symbols = repo_data.get("symbols", [])
+    main_file = entries[0] if entries else (files[0] if files else "the main file")
+    other_file = next((f for f in files if f != main_file and "readme" not in f.lower()), main_file)
+    sym_a = symbols[0] if symbols else None
+    sym_b = symbols[1] if len(symbols) > 1 else sym_a
+
+    stages = {
+        "basic": [
+            f"What is the main purpose of {name}?",
+            f"What languages and dependencies does {name} use?",
+            f"How do I install and run {name} starting from `{main_file}`?",
+        ],
+        "advanced": [
+            f"How does `{sym_a['name']}` in `{sym_a['file_path']}` work?" if sym_a else f"How are files structured around `{main_file}`?",
+            f"How do `{main_file}` and `{other_file}` interact?" if other_file != main_file else f"How are errors or config handled in `{main_file}`?",
+            f"How does {name} use `{deps[0]}`?" if deps else f"Trace the main execution flow inside `{main_file}`.",
+        ],
+        "hard": [
+            f"What edge cases or bottlenecks could break `{sym_b['name']}` (`{sym_b['file_path']}`)?" if sym_b else f"What edge cases or failure modes exist in `{main_file}`?",
+            f"Trace the end-to-end data flow in {name} and highlight potential security or scaling risks.",
+            f"What would you refactor first in `{other_file}` to improve reliability and maintainability?",
+        ],
+    }
+    keys = [stage] if stage in stages else ["basic", "advanced", "hard"]
+    return "\n\n".join(
+        f"**{k.title()} Questions**\n" + "\n".join(f"{i}. {q}" for i, q in enumerate(stages[k], 1))
+        for k in keys
+    )
+
+
+def _staged_questions_prompt(repo_data: dict, stage: str) -> str:
+    """Build a focused prompt asking AI for Basic, Advanced, and Hard repo questions."""
+    symbols = "\n".join(f"- {s['signature']} ({s['file_path']}:{s['line']})" for s in repo_data.get("symbols", [])[:20]) or "None"
+    stage_note = f"Focus on the {stage.upper()} stage." if stage != "all" else "Group into three headings: **Basic Questions**, **Advanced Questions**, and **Hard Questions** (3 questions each)."
+    return (
+        "You are RepoKit. Create practical questions a developer can ask to study THIS repository.\n"
+        f"{stage_note} Reference real file names or function names from the context below.\n\n"
+        f"Repository: {repo_data.get('repo_name')}\n"
+        f"Dependencies: {', '.join(repo_data.get('dependencies', [])[:20]) or 'None'}\n"
+        f"Entry Points: {', '.join(repo_data.get('entry_points', [])) or 'None'}\n"
+        f"Tree:\n{repo_data.get('tree', '')[:1200]}\n\nKey Symbols:\n{symbols}\n\n"
+        f"README Preview:\n{repo_data.get('readme', '')[:1000]}"
+    )
+
+
 def answer_question(question: str, repo_data: dict) -> dict:
     """Try configured AI providers in order (shifting when busy), else answer offline."""
     clean_question = (question or "").strip()
     if not clean_question:
         raise ValueError("Please enter a question.")
 
-    relevant_chunks = find_relevant_chunks(clean_question, repo_data, top_k=5)
+    stage_req = _detect_question_stage(clean_question)
+    relevant_chunks = [] if stage_req else find_relevant_chunks(clean_question, repo_data, top_k=5)
     configured = get_configured_providers()
-    prompt = _build_ai_prompt(clean_question, repo_data, relevant_chunks) if configured else ""
+    if configured:
+        prompt = _staged_questions_prompt(repo_data, stage_req) if stage_req else _build_ai_prompt(clean_question, repo_data, relevant_chunks)
+    else:
+        prompt = ""
 
     answer_text = ""
     active_mode = "offline"
@@ -377,7 +454,7 @@ def answer_question(question: str, repo_data: dict) -> dict:
 
     note = ""
     if active_mode == "offline":
-        answer_text = answer_offline(clean_question, repo_data, relevant_chunks)
+        answer_text = _offline_staged_questions(repo_data, stage_req) if stage_req else answer_offline(clean_question, repo_data, relevant_chunks)
         if failed_providers:
             note = (
                 f"AI providers busy/unavailable ({', '.join(failed_providers)}); "

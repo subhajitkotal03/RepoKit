@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: repokit
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --timeout 120
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.10.9"
+      - key: MAX_ARCHIVE_MB
+        value: "40"
+      - key: AI_PROVIDER_ORDER
+        value: "groq,openrouter,gemini,nvidia"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: NVIDIA_API_KEY
+        sync: false

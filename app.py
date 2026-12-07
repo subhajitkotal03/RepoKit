@@ -17,10 +17,39 @@ app = Flask(__name__)
 REPOS = {}
 
 
+@app.before_request
+def handle_api_preflight():
+    """Handle CORS preflight OPTIONS requests on /api/* routes."""
+    if request.method == "OPTIONS" and request.path.startswith("/api/"):
+        return ("", 204)
+
+
+@app.after_request
+def add_cors_headers(response):
+    """Allow external/mobile frontends to call /api/* endpoints."""
+    if request.path.startswith("/api/"):
+        response.headers["Access-Control-Allow-Origin"] = "*"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    return response
+
+
 @app.route("/")
 def index():
     """Serve the main single-page web interface."""
     return render_template("index.html")
+
+
+@app.route("/manifest.json")
+def manifest():
+    """Serve the PWA web manifest at root scope."""
+    return app.send_static_file("manifest.json")
+
+
+@app.route("/sw.js")
+def service_worker():
+    """Serve the PWA service worker at root scope."""
+    return app.send_static_file("sw.js")
 
 
 @app.route("/api/health", methods=["GET"])
@@ -74,6 +103,22 @@ def analyze():
     )
 
 
+@app.route("/api/file", methods=["GET"])
+def get_file():
+    """Return lines of an indexed file from memory for the source preview viewer."""
+    repo_id = (request.args.get("repo_id") or "").strip()
+    rel_path = (request.args.get("path") or "").strip()
+
+    if not repo_id or repo_id not in REPOS:
+        return jsonify({"error": "Repository not found. Please analyze a repository first."}), 404
+
+    file_contents = REPOS[repo_id].get("file_contents", {})
+    if not rel_path or rel_path not in file_contents:
+        return jsonify({"error": "File not found in analyzed repository."}), 404
+
+    return jsonify({"file_path": rel_path, "lines": file_contents[rel_path].splitlines()})
+
+
 @app.route("/api/ask", methods=["POST"])
 def ask():
     """Answer a user question about a previously analyzed repository."""
@@ -95,5 +140,7 @@ def ask():
 
 
 if __name__ == "__main__":
+    host = os.getenv("HOST", "127.0.0.1")
     port = int(os.getenv("PORT", "5000"))
-    app.run(host="127.0.0.1", port=port, debug=True)
+    debug = os.getenv("FLASK_DEBUG", "true").lower() == "true"
+    app.run(host=host, port=port, debug=debug)

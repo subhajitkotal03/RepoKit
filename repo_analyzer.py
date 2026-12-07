@@ -75,7 +75,8 @@ COMMON_ENTRY_NAMES = {
 }
 
 MAX_FILE_BYTES = 200 * 1024           # Skip individual files larger than 200 KB.
-MAX_ARCHIVE_BYTES = 150 * 1024 * 1024  # Cap single ZIP download at 150 MB in RAM.
+MAX_ARCHIVE_MB = max(10, int(os.getenv("MAX_ARCHIVE_MB", "150")))
+MAX_ARCHIVE_BYTES = MAX_ARCHIVE_MB * 1024 * 1024
 MAX_API_FALLBACK_FILES = 120          # Max text files fetched via raw API fallback.
 CHUNK_SIZE = 40
 CHUNK_OVERLAP = 8
@@ -397,6 +398,7 @@ def _index_text_files(
     entry_points = []
     chunks = []
     symbols = []
+    file_contents = {}
     next_chunk_id = 1
 
     for rel_path, content in sorted(file_entries, key=lambda item: item[0]):
@@ -404,6 +406,7 @@ def _index_text_files(
         ext = os.path.splitext(filename)[1].lower()
 
         rel_files.append(rel_path)
+        file_contents[rel_path] = content
         total_lines += len(content.splitlines())
 
         lang = EXTENSION_TO_LANGUAGE.get(ext, ext.lstrip(".").upper() or "Other")
@@ -444,6 +447,7 @@ def _index_text_files(
         "entry_points": entry_points,
         "symbols": symbols[:250],
         "chunks": chunks,
+        "file_contents": file_contents,
     }
 
 

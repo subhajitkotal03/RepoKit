@@ -24,6 +24,11 @@ const askBtn = document.getElementById("ask-btn");
 const askStatus = document.getElementById("ask-status");
 const qaList = document.getElementById("qa-list");
 
+const fileViewer = document.getElementById("file-viewer");
+const fileViewerTitle = document.getElementById("file-viewer-title");
+const fileViewerBody = document.getElementById("file-viewer-body");
+const fileViewerClose = document.getElementById("file-viewer-close");
+
 function escapeHtml(text) {
   return String(text)
     .replace(/&/g, "&amp;")
@@ -33,7 +38,57 @@ function escapeHtml(text) {
     .replace(/'/g, "&#39;");
 }
 
-// Convert simple markdown (**bold**, `inline code`, ```code blocks```) into safe HTML.
+function formatInlineMarkdown(escapedLine) {
+  return escapedLine
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/`([^`\n]+)`/g, "<code>$1</code>");
+}
+
+function formatTextSegment(escapedText) {
+  const lines = escapedText.split("\n");
+  const out = [];
+  let listType = null;
+
+  const closeList = () => {
+    if (listType) {
+      out.push(`</${listType}>`);
+      listType = null;
+    }
+  };
+
+  lines.forEach((line) => {
+    const headingMatch = line.match(/^#{1,4}\s+(.+)$/);
+    const ulMatch = line.match(/^[-*]\s+(.+)$/);
+    const olMatch = line.match(/^\d+\.\s+(.+)$/);
+
+    if (headingMatch) {
+      closeList();
+      out.push(`<h4>${formatInlineMarkdown(headingMatch[1])}</h4>`);
+    } else if (ulMatch) {
+      if (listType !== "ul") {
+        closeList();
+        listType = "ul";
+        out.push("<ul>");
+      }
+      out.push(`<li>${formatInlineMarkdown(ulMatch[1])}</li>`);
+    } else if (olMatch) {
+      if (listType !== "ol") {
+        closeList();
+        listType = "ol";
+        out.push("<ol>");
+      }
+      out.push(`<li>${formatInlineMarkdown(olMatch[1])}</li>`);
+    } else {
+      closeList();
+      out.push(line.trim() === "" ? "<br>" : `${formatInlineMarkdown(line)}<br>`);
+    }
+  });
+
+  closeList();
+  return out.join("");
+}
+
+// Convert markdown (**bold**, `code`, ```blocks```, headings, lists) into safe HTML.
 function formatAnswerHtml(rawText) {
   const escaped = escapeHtml(rawText || "");
   const segments = escaped.split(/```(?:[a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g);
@@ -43,10 +98,7 @@ function formatAnswerHtml(rawText) {
       if (index % 2 === 1) {
         return `<pre><code>${segment.trim()}</code></pre>`;
       }
-      return segment
-        .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-        .replace(/`([^`\n]+)`/g, "<code>$1</code>")
-        .replace(/\n/g, "<br>");
+      return formatTextSegment(segment);
     })
     .join("");
 }
@@ -54,6 +106,65 @@ function formatAnswerHtml(rawText) {
 function setStatus(el, message, type = "") {
   el.textContent = message;
   el.className = `status-text ${type}`.trim();
+}
+
+async function copyText(text, btn) {
+  try {
+    await navigator.clipboard.writeText(text);
+    btn.textContent = "Copied";
+    setTimeout(() => {
+      btn.textContent = "Copy";
+    }, 1500);
+  } catch {
+    btn.textContent = "Failed";
+  }
+}
+
+async function openFilePreview(filePath, startLine, endLine) {
+  if (!currentRepoId) return;
+
+  try {
+    const params = new URLSearchParams({ repo_id: currentRepoId, path: filePath });
+    const response = await fetch(`/api/file?${params.toString()}`);
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.error || "Could not load file.");
+    }
+
+    fileViewerTitle.textContent = `${data.file_path} (lines ${startLine}-${endLine})`;
+    fileViewerBody.innerHTML = "";
+    let firstHighlighted = null;
+
+    (data.lines || []).forEach((lineText, idx) => {
+      const lineNum = idx + 1;
+      const row = document.createElement("div");
+      const inRange = lineNum >= startLine && lineNum <= endLine;
+      row.className = inRange ? "code-line highlighted" : "code-line";
+
+      const numSpan = document.createElement("span");
+      numSpan.className = "line-num";
+      numSpan.textContent = String(lineNum);
+
+      const textSpan = document.createElement("span");
+      textSpan.className = "line-text";
+      textSpan.textContent = lineText;
+
+      row.appendChild(numSpan);
+      row.appendChild(textSpan);
+      fileViewerBody.appendChild(row);
+
+      if (inRange && !firstHighlighted) {
+        firstHighlighted = row;
+      }
+    });
+
+    fileViewer.classList.remove("hidden");
+    if (firstHighlighted) {
+      firstHighlighted.scrollIntoView({ block: "center" });
+    }
+  } catch (err) {
+    setStatus(askStatus, err.message, "error");
+  }
 }
 
 function renderSummary(data) {
@@ -91,6 +202,7 @@ function renderSummary(data) {
 
   summarySection.classList.remove("hidden");
   qaSection.classList.remove("hidden");
+  fileViewer.classList.add("hidden");
   qaList.innerHTML = "";
 }
 
@@ -98,10 +210,22 @@ function appendQaItem(question, result) {
   const item = document.createElement("article");
   item.className = "qa-item";
 
+  const topRow = document.createElement("div");
+  topRow.className = "qa-top";
+
   const qEl = document.createElement("div");
   qEl.className = "qa-question";
   qEl.textContent = `Q: ${question}`;
-  item.appendChild(qEl);
+
+  const copyBtn = document.createElement("button");
+  copyBtn.type = "button";
+  copyBtn.className = "btn-ghost";
+  copyBtn.textContent = "Copy";
+  copyBtn.addEventListener("click", () => copyText(result.answer || "", copyBtn));
+
+  topRow.appendChild(qEl);
+  topRow.appendChild(copyBtn);
+  item.appendChild(topRow);
 
   const aEl = document.createElement("div");
   aEl.className = "qa-answer";
@@ -117,10 +241,14 @@ function appendQaItem(question, result) {
     sourcesRow.appendChild(label);
 
     result.sources.forEach((src) => {
-      const tag = document.createElement("span");
-      tag.className = "source-tag";
-      tag.textContent = `${src.file_path}:${src.start_line}-${src.end_line}`;
-      sourcesRow.appendChild(tag);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "source-tag";
+      btn.textContent = `${src.file_path}:${src.start_line}-${src.end_line}`;
+      btn.addEventListener("click", () =>
+        openFilePreview(src.file_path, src.start_line, src.end_line)
+      );
+      sourcesRow.appendChild(btn);
     });
 
     item.appendChild(sourcesRow);
@@ -194,6 +322,10 @@ askForm.addEventListener("submit", async (event) => {
   }
 });
 
+fileViewerClose.addEventListener("click", () => {
+  fileViewer.classList.add("hidden");
+});
+
 document.querySelectorAll(".suggest-chip").forEach((btn) => {
   btn.addEventListener("click", () => {
     if (!currentRepoId) return;
@@ -201,3 +333,7 @@ document.querySelectorAll(".suggest-chip").forEach((btn) => {
     askForm.requestSubmit();
   });
 });
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+}

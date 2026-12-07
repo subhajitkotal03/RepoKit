@@ -9,7 +9,8 @@ It works **100% free and offline out-of-the-box** using local TF-IDF code search
 - **Zero Disk Storage (In-Memory Fetching)**: Downloads the repository ZIP archive directly into RAM from free public archive URLs (GitHub, GitLab, Bitbucket, Codeberg, or direct `.zip` links)—nothing is saved on your hard drive.
 - **Automatic AI Failover (`Groq -> OpenRouter -> Gemini -> NVIDIA -> Offline`)**: Tries configured free-tier providers in priority order; if one is busy (`429`), down (`5xx`), or times out, it shifts immediately to the next one, and falls back to offline code search if all APIs are unavailable.
 - **Repository Overview**: View file count, line count, detected languages, entry points, dependencies, directory tree, and README preview.
-- **Minimal Light UI**: Clean HTML, CSS, and vanilla JavaScript frontend with source file and line-number citations.
+- **Staged Study Questions**: Ask `"give me questions"` (or `"basic questions"`, `"advanced questions"`, `"hard questions"`) in the chat box to get tailored Basic, Advanced, and Hard questions for the repository.
+- **Minimal Light UI & Source Viewer**: Clean HTML, CSS, and vanilla JavaScript frontend with formatted answers, a **Copy** button, and clickable source citations that highlight exact code lines in a built-in preview.
 
 ## Requirements
 
@@ -64,6 +65,8 @@ RepoKit/
 ├── repo_analyzer.py      # URL validation, in-memory ZIP fetch, file & symbol indexing
 ├── qa_engine.py          # TF-IDF search + Groq/OpenRouter/Gemini/NVIDIA failover + offline Q&A
 ├── requirements.txt      # Python dependencies
+├── Procfile              # Start command for cloud hosting
+├── render.yaml           # Render cloud deployment blueprint
 ├── .gitignore            # Files/folders ignored by Git (.venv, .env, caches)
 ├── explain.txt           # Deep, simple-English explanation of the entire project
 ├── README.md             # Project guide
@@ -71,10 +74,24 @@ RepoKit/
 │   └── index.html        # Minimal light-themed web page
 ├── static/
 │   ├── style.css         # Light color styles
-│   └── app.js            # Frontend fetch logic and safe answer rendering
+│   ├── app.js            # Frontend fetch logic and safe answer rendering
+│   ├── manifest.json     # PWA manifest (served at /manifest.json)
+│   ├── sw.js             # PWA service worker (served at /sw.js)
+│   ├── icon-192.png      # App icon (192x192)
+│   └── icon-512.png      # App icon (512x512)
 └── tests/
     └── test_app.py       # Automated unit and failover tests
 ```
+
+## Deploy on Render & Export Android APK (Without Publishing `.env`)
+
+1. Push this repository to GitHub (`.env` is excluded by `.gitignore` and never published—you can even keep the GitHub repo private).
+2. Sign in to [Render](https://render.com), click **New +** → **Blueprint** (or **Web Service**), and connect your GitHub repository.
+   - Render automatically detects `render.yaml` (`pip install -r requirements.txt` and `gunicorn app:app --bind 0.0.0.0:$PORT --timeout 120`).
+3. In Render's private **Environment** settings, paste your API keys (`GROQ_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `NVIDIA_API_KEY`)—or leave them blank for Offline Mode.
+4. Once live (`https://your-app.onrender.com`):
+   - **Direct mobile install**: Open the URL in Chrome on Android and tap **Install App** / **Add to Home Screen**.
+   - **Export `.apk` file**: Paste your live Render URL into [PWABuilder](https://www.pwabuilder.com) and download the Android `.apk` package. Your `.env` keys stay hidden on Render and are never bundled into the `.apk`.
 
 ## Running Tests
 

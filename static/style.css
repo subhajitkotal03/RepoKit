@@ -267,15 +267,56 @@ input[type="text"]:focus {
   background: #fcfdff;
 }
 
+.qa-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
 .qa-question {
   font-weight: 600;
-  margin-bottom: 8px;
+  color: var(--text);
+}
+
+.btn-ghost {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-ghost:hover {
+  background: var(--surface-soft);
   color: var(--text);
 }
 
 .qa-answer {
   font-size: 0.94rem;
   color: #1e293b;
+}
+
+.qa-answer h4 {
+  margin: 12px 0 6px;
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.qa-answer ul,
+.qa-answer ol {
+  margin: 6px 0 10px;
+  padding-left: 20px;
+}
+
+.qa-answer li {
+  margin: 3px 0;
 }
 
 .qa-answer pre {
@@ -317,6 +358,69 @@ input[type="text"]:focus {
   border-radius: 6px;
   font-family: Consolas, "Courier New", monospace;
   font-size: 0.76rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.source-tag:hover {
+  background: #dbeafe;
+}
+
+.file-viewer {
+  margin-top: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.file-viewer-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--border);
+}
+
+.file-viewer-title {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.file-viewer-body {
+  max-height: 320px;
+  overflow: auto;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  padding: 6px 0;
+}
+
+.code-line {
+  display: flex;
+  padding: 0 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.code-line.highlighted {
+  background: #eff6ff;
+}
+
+.line-num {
+  width: 44px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  user-select: none;
+  text-align: right;
+  padding-right: 12px;
+}
+
+.line-text {
+  flex: 1;
 }
 
 @media (max-width: 600px) {
